@@ -409,7 +409,7 @@
         .sidebar-item:hover { background: var(--hover-bg); }
         .sidebar-item.active { background: var(--primary-light); font-weight: bold; color: var(--primary-color); border-left-color: var(--primary-color); }
 
-        /* 単語選択用フローティングポップアップ（コンパクト＆下部編集＋一覧展開対応＋ワイルドカード化対応） */
+        /* 単語選択用フローティングポップアップ（コンパクト＆下部編集＋一覧展開対応＋穴埋め化対応） */
         #word-picker-popup {
             position: fixed;
             bottom: 24px;
@@ -423,7 +423,7 @@
             display: flex;
             flex-direction: column;
             gap: 5px;
-            width: 248px;
+            width: 256px;
             max-width: calc(100vw - 16px);
             box-sizing: border-box;
             user-select: none;
@@ -479,7 +479,7 @@
             border-color: var(--primary-color);
         }
 
-        /* ワイルドカード化ボタン・更新ボタン・戻るボタン */
+        /* 穴埋め（ワイルドカード）ボタン・更新ボタン・戻るボタン */
         .word-picker-btn-wc {
             background-color: var(--btn-sec-bg);
             color: var(--text-main);
@@ -539,19 +539,19 @@
             box-shadow: 0 0 0 1px rgba(74, 144, 226, 0.3);
         }
 
-        /* ワイルドカード範囲選択用ビジュアルオーバーレイ＆つまみ */
+        /* 穴埋め範囲選択用ビジュアルオーバーレイ＆つまみ */
         #wc-selector-wrap {
             position: relative;
             width: 100%;
-            min-height: 26px;
-            padding: 4px 6px;
+            min-height: 28px;
+            padding: 5px 8px;
             border: 1.5px solid var(--primary-color);
             border-radius: 5px;
             background-color: var(--input-bg);
             color: var(--text-main);
             font-family: inherit;
-            font-size: 12.5px;
-            line-height: 1.35;
+            font-size: 13px;
+            line-height: 1.4;
             box-sizing: border-box;
             white-space: pre-wrap;
             word-break: break-word;
@@ -573,11 +573,11 @@
             border-radius: 2px;
         }
         .wc-char.selected {
-            background-color: rgba(74, 144, 226, 0.32);
+            background-color: rgba(74, 144, 226, 0.35);
             color: var(--text-main);
         }
         [data-theme="dark"] .wc-char.selected {
-            background-color: rgba(98, 164, 245, 0.38);
+            background-color: rgba(98, 164, 245, 0.4);
         }
         .wc-boundary {
             position: relative;
@@ -585,34 +585,36 @@
             width: 0;
             height: 1em;
             vertical-align: text-bottom;
+            overflow: visible;
         }
         .wc-handle {
             position: absolute;
             top: 0;
             left: 0;
-            width: 28px;
-            height: 46px;
+            width: 34px;
+            height: 52px;
             transform: translateX(-50%);
             cursor: ew-resize;
             touch-action: none;
-            z-index: 15;
+            z-index: 30;
             display: flex;
             flex-direction: column;
             align-items: center;
+            pointer-events: auto;
         }
         .wc-handle-line {
-            width: 2px;
+            width: 2.5px;
             height: 28px;
             background-color: #1976D2;
             pointer-events: none;
         }
         .wc-handle-knob {
-            width: 15px;
-            height: 15px;
+            width: 17px;
+            height: 17px;
             border-radius: 50%;
             background-color: #1976D2;
             border: 2px solid #ffffff;
-            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
             margin-top: -1px;
             box-sizing: border-box;
             pointer-events: none;
@@ -623,7 +625,7 @@
             width: 3px;
         }
         .wc-handle.active .wc-handle-knob {
-            transform: scale(1.22);
+            transform: scale(1.25);
             background-color: #0D47A1;
         }
 
@@ -941,7 +943,7 @@
         <button class="word-picker-btn" onmousedown="event.preventDefault()" ontouchstart="app.captureCurrentSelection()" onclick="app.addSelectedWord()">追加</button>
         <button id="word-picker-list-btn" class="word-picker-btn word-picker-btn-list" onmousedown="event.preventDefault()" onclick="app.toggleSavedWordsList()">一覧表示</button>
         <button id="word-picker-wc-cancel-btn" class="word-picker-btn word-picker-btn-cancel hidden" onmousedown="event.preventDefault()" onclick="app.cancelWildcardMode()">戻る</button>
-        <button id="word-picker-wc-btn" class="word-picker-btn word-picker-btn-wc" onmousedown="event.preventDefault()" onclick="app.handleWildcardBtnClick()">*化</button>
+        <button id="word-picker-wc-btn" class="word-picker-btn word-picker-btn-wc" onmousedown="event.preventDefault()" onclick="app.handleWildcardBtnClick()">穴埋め</button>
     </div>
     <textarea id="word-picker-input" rows="1" placeholder="選択/編集..." oninput="app.autoResizeWordPickerInput()"></textarea>
     <div id="wc-selector-wrap" class="hidden">
@@ -1147,7 +1149,7 @@ const app = {
     isReviewAccordionsOpen: false,
     lastReviewTopItem: null,
 
-    // 新機能：単語選択・保存リスト（クラウド同期＋一覧編集＋小型ページネーション＋ワイルドカード化対応）
+    // 新機能：単語選択・保存リスト（クラウド同期＋一覧編集＋小型ページネーション＋穴埋め化対応）
     savedWords: [],
     isWordSelectMode: false,
     isWordListOpen: false,
@@ -1158,7 +1160,7 @@ const app = {
     cachedSelectionTime: 0,
     toastTimer: null,
 
-    // ワイルドカード範囲選択用ステート
+    // 穴埋め範囲選択用ステート
     isWildcardMode: false,
     wcText: "",
     wcStart: 0,
@@ -1228,7 +1230,7 @@ const app = {
     },
 
     /* =========================================================
-       新機能：単語選択・フローティングポップアップ＆一覧編集＆ワイルドカード化関連
+       新機能：単語選択・フローティングポップアップ＆一覧編集＆穴埋め化関連
        ========================================================= */
     initWordPicker() {
         this.updateSavedWordsUI();
@@ -1280,16 +1282,13 @@ const app = {
         // ポップアップのドラッグ移動を初期化
         this.setupWordPickerDrag();
 
-        // ワイルドカードつまみドラッグイベントを初期化
-        this.setupWildcardDragListeners();
-
         // 画面リサイズ時にポップアップが画面外に出ないよう補正
         window.addEventListener('resize', () => {
             if (this.isWordSelectMode) this.clampWordPickerPosition();
         });
     },
 
-    /* ---------- ワイルドカード化（つまみ範囲選択）機能 ---------- */
+    /* ---------- 穴埋め（ワイルドカード）範囲選択機能 ---------- */
     handleWildcardBtnClick() {
         if (this.isWildcardMode) {
             this.applyWildcardSelection();
@@ -1308,7 +1307,7 @@ const app = {
 
         this.wcText = text;
 
-        // 初期選択範囲の推定（2語以上なら真ん中の語、1語なら全体）
+        // 初期選択範囲の推定（2語以上なら真ん中または後ろの語、1語なら全体）
         const wordMatches = [...text.matchAll(/\S+/g)];
         if (wordMatches.length >= 3) {
             const mid = wordMatches[Math.floor(wordMatches.length / 2)];
@@ -1381,7 +1380,7 @@ const app = {
         const wrapEl = document.getElementById('wc-selector-wrap');
 
         if (wcBtn) {
-            wcBtn.innerText = '*化';
+            wcBtn.innerText = '穴埋め';
             wcBtn.classList.remove('editing');
         }
         if (cancelBtn) {
@@ -1395,6 +1394,48 @@ const app = {
             this.autoResizeWordPickerInput();
         }
         requestAnimationFrame(() => this.clampWordPickerPosition());
+    },
+
+    updateWildcardRangeFromPoint(clientX, clientY) {
+        if (!this.isWildcardMode || !this.wcActiveHandle) return;
+        const displayEl = document.getElementById('wc-text-display');
+        if (!displayEl) return;
+
+        const boundaries = displayEl.querySelectorAll('.wc-boundary');
+        if (!boundaries.length) return;
+
+        let bestPos = null;
+        let bestScore = Infinity;
+
+        boundaries.forEach((b) => {
+            const rect = b.getBoundingClientRect();
+            const bx = rect.left;
+            const by = rect.top + rect.height / 2;
+            const dy = Math.abs(clientY - by);
+            const dx = Math.abs(clientX - bx);
+            // 複数行折り返し時も同一行を優先しつつ最も近い文字境界を特定
+            const score = (dy > rect.height * 0.85 ? dy * 12 : dy * 0.5) + dx;
+            if (score < bestScore) {
+                bestScore = score;
+                bestPos = parseInt(b.dataset.pos, 10);
+            }
+        });
+
+        if (bestPos === null || isNaN(bestPos)) return;
+
+        if (this.wcActiveHandle === 'start') {
+            const clampedStart = Math.max(0, Math.min(bestPos, this.wcEnd - 1));
+            if (clampedStart !== this.wcStart) {
+                this.wcStart = clampedStart;
+                this.renderWildcardSelector();
+            }
+        } else if (this.wcActiveHandle === 'end') {
+            const clampedEnd = Math.min(this.wcText.length, Math.max(bestPos, this.wcStart + 1));
+            if (clampedEnd !== this.wcEnd) {
+                this.wcEnd = clampedEnd;
+                this.renderWildcardSelector();
+            }
+        }
     },
 
     renderWildcardSelector() {
@@ -1413,17 +1454,37 @@ const app = {
             h.dataset.handle = type;
             h.innerHTML = '<div class="wc-handle-line"></div><div class="wc-handle-knob"></div>';
 
-            h.addEventListener('mousedown', (e) => {
+            // Pointer Events + setPointerCapture でPCマウス・スマホタッチ双方のドラッグを確実に追跡
+            h.addEventListener('pointerdown', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
                 this.wcActiveHandle = type;
-                this.renderWildcardSelector();
+                h.classList.add('active');
+                if (h.setPointerCapture) {
+                    try { h.setPointerCapture(e.pointerId); } catch (err) {}
+                }
             });
-            h.addEventListener('touchstart', (e) => {
+
+            h.addEventListener('pointermove', (e) => {
+                if (this.wcActiveHandle !== type) return;
+                e.preventDefault();
                 e.stopPropagation();
-                this.wcActiveHandle = type;
-                this.renderWildcardSelector();
-            }, { passive: true });
+                this.updateWildcardRangeFromPoint(e.clientX, e.clientY);
+            });
+
+            const finishPointer = (e) => {
+                if (this.wcActiveHandle !== type) return;
+                if (h.releasePointerCapture) {
+                    try { h.releasePointerCapture(e.pointerId); } catch (err) {}
+                }
+                this.wcActiveHandle = null;
+                if (this.isWildcardMode) {
+                    this.renderWildcardSelector();
+                }
+            };
+
+            h.addEventListener('pointerup', finishPointer);
+            h.addEventListener('pointercancel', finishPointer);
             return h;
         };
 
@@ -1447,76 +1508,6 @@ const app = {
                 displayEl.appendChild(c);
             }
         }
-    },
-
-    setupWildcardDragListeners() {
-        const updateFromPoint = (clientX, clientY) => {
-            if (!this.isWildcardMode || !this.wcActiveHandle) return;
-            const displayEl = document.getElementById('wc-text-display');
-            if (!displayEl) return;
-
-            const boundaries = displayEl.querySelectorAll('.wc-boundary');
-            if (!boundaries.length) return;
-
-            let bestPos = null;
-            let bestScore = Infinity;
-
-            boundaries.forEach((b) => {
-                const rect = b.getBoundingClientRect();
-                const bx = rect.left;
-                const by = rect.top + rect.height / 2;
-                const dy = Math.abs(clientY - by);
-                const dx = Math.abs(clientX - bx);
-                // 複数行折り返し時も同一行を優先しつつ最も近い文字境界を特定
-                const score = (dy > rect.height * 0.85 ? dy * 12 : dy * 0.5) + dx;
-                if (score < bestScore) {
-                    bestScore = score;
-                    bestPos = parseInt(b.dataset.pos, 10);
-                }
-            });
-
-            if (bestPos === null || isNaN(bestPos)) return;
-
-            if (this.wcActiveHandle === 'start') {
-                const nextStart = Math.min(bestPos, this.wcEnd - 1);
-                const clampedStart = Math.max(0, nextStart);
-                if (clampedStart !== this.wcStart) {
-                    this.wcStart = clampedStart;
-                    this.renderWildcardSelector();
-                }
-            } else if (this.wcActiveHandle === 'end') {
-                const nextEnd = Math.max(bestPos, this.wcStart + 1);
-                const clampedEnd = Math.min(this.wcText.length, nextEnd);
-                if (clampedEnd !== this.wcEnd) {
-                    this.wcEnd = clampedEnd;
-                    this.renderWildcardSelector();
-                }
-            }
-        };
-
-        const endDrag = () => {
-            if (!this.wcActiveHandle) return;
-            this.wcActiveHandle = null;
-            if (this.isWildcardMode) {
-                this.renderWildcardSelector();
-            }
-        };
-
-        document.addEventListener('mousemove', (e) => {
-            if (!this.wcActiveHandle) return;
-            e.preventDefault();
-            updateFromPoint(e.clientX, e.clientY);
-        });
-        document.addEventListener('mouseup', endDrag);
-
-        document.addEventListener('touchmove', (e) => {
-            if (!this.wcActiveHandle) return;
-            if (e.cancelable) e.preventDefault();
-            const t = e.touches[0];
-            updateFromPoint(t.clientX, t.clientY);
-        }, { passive: false });
-        document.addEventListener('touchend', endDrag);
-        document.addEventListener('touchcancel', endDrag);
     },
 
     autoResizeTextarea(el, minH = 26, maxH = 120) {
