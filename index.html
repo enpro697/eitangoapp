@@ -361,7 +361,8 @@
         }
         
         /* カスタムモーダル */
-        #jump-modal {
+        #jump-modal,
+        #conflict-modal {
             display: none;
             position: fixed;
             top: 50%; left: 50%;
@@ -369,11 +370,12 @@
             background: var(--card-bg);
             padding: 20px;
             border-radius: 8px;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.28);
             z-index: 101;
-            width: 80%;
-            max-width: 300px;
+            width: 85%;
+            max-width: 360px;
             text-align: center;
+            border: 1px solid var(--border-color);
         }
 
         /* サイドバー共通 */
@@ -918,6 +920,18 @@
     </div>
 </div>
 
+<!-- バージョン競合時の二択選択モーダル -->
+<div class="sidebar-overlay" id="conflict-overlay" onclick="app.closeConflictModal()"></div>
+<div id="conflict-modal">
+    <h3 style="margin-top: 0; margin-bottom: 10px; font-size: 16px; color: var(--incorrect-color);">⚠ バージョン競合の検出</h3>
+    <p id="conflict-modal-desc" style="font-size: 13px; color: var(--text-main); line-height: 1.5; margin-bottom: 16px; text-align: left;"></p>
+    <div style="display: flex; flex-direction: column; gap: 8px;">
+        <button id="conflict-pull-btn" style="background-color: #2196F3; width: 100%;">リモートデータ取り込み＆上書き</button>
+        <button id="conflict-force-btn" style="background-color: #F44336; width: 100%;">上書き強制</button>
+        <button class="btn-secondary" onclick="app.closeConflictModal()" style="width: 100%;">キャンセル</button>
+    </div>
+</div>
+
 <div id="app">
     <!-- 読み込みデータ編集画面 -->
     <div id="editor-view" class="view">
@@ -928,12 +942,17 @@
 
         <div class="editor-container">
             <div style="margin: 10px 0; padding: 15px; background: var(--q-bg); border-radius: 8px; border-left: 5px solid var(--primary-color);">
-                <h3 style="margin-top:0; font-size: 16px;">クラウド同期</h3>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                    <h3 style="margin: 0; font-size: 16px;">クラウド同期</h3>
+                    <span id="sync-version-badge" style="font-size: 12px; color: var(--text-muted); font-weight: bold;"></span>
+                </div>
                 <p id="login-desc" style="font-size: 13px; color: var(--text-muted); margin-bottom: 10px;">Googleアカウントでログインすると、別の端末でもブックマークや保存した単語が同期されます。</p>
                 <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                     <button id="login-btn" onclick="app.toggleLogin()" style="background-color: #db4437;">Googleでログイン</button>
-                    <!-- 手動同期＆クリーンアップボタン -->
-                    <button id="sync-btn" onclick="app.syncAndCleanBookmarks()" style="background-color: #4CAF50; display: none;">クラウド同期＆データ整理</button>
+                    <!-- Push：ローカルデータをクラウドへ反映 -->
+                    <button id="sync-btn" onclick="app.syncAndCleanBookmarks()" style="background-color: #4CAF50; display: none;">リモートデータを更新</button>
+                    <!-- Pull：リモートデータでローカルを上書き（ローカル限定単語はスタッシュしてマージ） -->
+                    <button id="pull-btn" onclick="app.pullFromCloud(true)" style="background-color: #2196F3; display: none;">リモートデータ取り込み＆上書き</button>
                 </div>
             </div>
 
@@ -1081,6 +1100,10 @@ const app = {
     isAllAccordionsOpen: false,
     user: null,
 
+    // クラウド同期のバージョン管理（楽観的ロック用）
+    localSyncVersion: 0,
+    remoteSyncVersion: null,
+
     isNavSwapped: false,
     isSwiping: false,
     
@@ -1117,6 +1140,7 @@ const app = {
         this.bookmarkedOptions = {};
 
         this.loadFromLocalStorage();
+        this.updateVersionBadge();
         this.initWordPicker();
 
         const jsonInput = document.getElementById('json-input');
@@ -1126,6 +1150,7 @@ const app = {
         onAuthStateChanged(auth, (user) => {
             const loginBtn = document.getElementById('login-btn');
             const syncBtn = document.getElementById('sync-btn');
+            const pullBtn = document.getElementById('pull-btn');
 
             if (user) {
                 this.user = user;
@@ -1133,17 +1158,21 @@ const app = {
                     loginBtn.innerText = "ログアウト";
                     loginBtn.style.backgroundColor = "#757575"; 
                 }
-                if (syncBtn) syncBtn.style.display = "block";
+                if (syncBtn) syncBtn.style.display = "inline-block";
+                if (pullBtn) pullBtn.style.display = "inline-block";
             } else {
                 this.user = null;
+                this.remoteSyncVersion = null;
                 if (loginBtn) {
                     loginBtn.innerText = "Googleでログイン";
                     loginBtn.style.backgroundColor = "#db4437"; 
                 }
                 if (syncBtn) syncBtn.style.display = "none";
+                if (pullBtn) pullBtn.style.display = "none";
 
                 const loginDesc = document.getElementById('login-desc');
                 if (loginDesc) loginDesc.innerText = "Googleアカウントでログインすると、別の端末でもブックマークや保存した単語が同期されます。";
+                this.updateVersionBadge();
             }
             this.loadBookmarks();
         });
@@ -1152,7 +1181,7 @@ const app = {
             const isUnsynced = localStorage.getItem('vocab_unsynced') === 'true';
             if (isUnsynced && this.user) {
                 const loginDesc = document.getElementById('login-desc');
-                if (loginDesc) loginDesc.innerHTML = `<span style="color: #ff9800; font-weight: bold;">⚠ オンライン復帰：</span> 未同期のデータがあります。「クラウド同期」ボタンを押してください。`;
+                if (loginDesc) loginDesc.innerHTML = `<span style="color: #ff9800; font-weight: bold;">⚠ オンライン復帰：</span> 未同期のデータがあります。「リモートデータを更新」または「リモートデータ取り込み＆上書き」を実行してください。`;
             }
         });
 
@@ -2008,7 +2037,7 @@ const app = {
             if (this.hasTextSelection()) return;
             if (e.target.closest('#word-picker-popup')) return;
             if (e.target.closest('.opt-bookmark-btn') || e.target.closest('button') || e.target.closest('a') || e.target.closest('select') || e.target.closest('input') || e.target.closest('textarea')) return;
-            if (e.target.closest('#jump-modal')) return;
+            if (e.target.closest('#jump-modal') || e.target.closest('#conflict-modal')) return;
 
             if (isReviewView) {
                 const accordionBody = e.target.closest('.accordion-body');
@@ -2081,7 +2110,7 @@ const app = {
             }
             
             const isSidebarAction = e.target.closest('.sidebar') || e.target.closest('.sidebar-overlay');
-            const isModalAction = e.target.closest('#jump-overlay') || e.target.closest('#jump-modal');
+            const isModalAction = e.target.closest('#jump-overlay') || e.target.closest('#jump-modal') || e.target.closest('#conflict-overlay') || e.target.closest('#conflict-modal');
             const isOptionButton = e.target.closest('.option-button');
 
             if (!isSidebarAction && !isModalAction && !isOptionButton) {
@@ -2119,15 +2148,103 @@ const app = {
         });
     },
 
+    /* =========================================================
+       クラウド同期（バージョン管理・Push・Pull・競合解決）
+       ========================================================= */
+    updateVersionBadge() {
+        const badge = document.getElementById('sync-version-badge');
+        if (!badge) return;
+        const remoteStr = (this.remoteSyncVersion !== null && this.remoteSyncVersion !== undefined)
+            ? `v${this.remoteSyncVersion}`
+            : '-';
+        badge.innerText = `端末: v${this.localSyncVersion} / リモート: ${remoteStr}`;
+    },
+
+    openConflictModal(localVer, remoteVer) {
+        const overlay = document.getElementById('conflict-overlay');
+        const modal = document.getElementById('conflict-modal');
+        const desc = document.getElementById('conflict-modal-desc');
+        const pullBtn = document.getElementById('conflict-pull-btn');
+        const forceBtn = document.getElementById('conflict-force-btn');
+
+        desc.innerHTML =
+            `端末のバージョン (<b>v${localVer}</b>) とリモートのバージョン (<b>v${remoteVer}</b>) に差分があります。<br>` +
+            `他の端末でリモートデータが更新されている可能性があります。実行する操作を選択してください。`;
+
+        pullBtn.onclick = async () => {
+            this.closeConflictModal();
+            // 既に競合モーダルで選択済みのため確認ダイアログはスキップしてPull＆スタッシュマージ実行
+            await this.pullFromCloud(false);
+        };
+
+        forceBtn.onclick = async () => {
+            this.closeConflictModal();
+            // リモートの現在バージョンを基準に +1 して強制上書き
+            await this.syncAndCleanBookmarks(true, remoteVer);
+        };
+
+        overlay.classList.add('active');
+        modal.style.display = 'block';
+    },
+
+    closeConflictModal() {
+        const overlay = document.getElementById('conflict-overlay');
+        const modal = document.getElementById('conflict-modal');
+        if (overlay) overlay.classList.remove('active');
+        if (modal) modal.style.display = 'none';
+    },
+
+    // 共通のPush処理：現在のローカルデータを指定バージョンへインクリメントしてFirestoreへ送信
+    async pushToCloud(baseVersion) {
+        if (!this.user) throw new Error("NOT_LOGGED_IN");
+        if (!navigator.onLine) throw new Error("OFFLINE");
+
+        const nextVersion = (Number(baseVersion) || 0) + 1;
+
+        localStorage.setItem('vocab_bookmarks', JSON.stringify(this.bookmarkedIds));
+        localStorage.setItem('vocab_bookmarked_options', JSON.stringify(this.bookmarkedOptions));
+        localStorage.setItem('vocab_saved_words', JSON.stringify(this.savedWords));
+
+        await setDoc(doc(db, "users", this.user.uid), {
+            bookmarks: this.bookmarkedIds,
+            bookmarkedOptions: this.bookmarkedOptions,
+            savedWords: this.savedWords,
+            syncVersion: nextVersion,
+            updatedAt: new Date().toISOString()
+        }, { merge: true });
+
+        this.localSyncVersion = nextVersion;
+        this.remoteSyncVersion = nextVersion;
+        localStorage.setItem('vocab_sync_version', String(nextVersion));
+        localStorage.removeItem('vocab_unsynced');
+
+        this.updateVersionBadge();
+        const loginDesc = document.getElementById('login-desc');
+        if (loginDesc) {
+            loginDesc.innerHTML = `<span style="color: var(--correct-color); font-weight: bold;">✓ 同期有効：</span> ${this.user.displayName || 'ユーザー'} としてログイン中です。`;
+        }
+    },
+
     async loadBookmarks() {
         const isUnsynced = localStorage.getItem('vocab_unsynced') === 'true';
 
         if (this.user) {
             if (isUnsynced) {
                 this.loadFromLocalStorage();
+                // リモート側の現在バージョンだけ確認しておく（上書きはしない）
+                if (navigator.onLine) {
+                    try {
+                        const docSnap = await getDoc(doc(db, "users", this.user.uid));
+                        if (docSnap.exists()) {
+                            const dbData = docSnap.data();
+                            this.remoteSyncVersion = Number(dbData.syncVersion) || 0;
+                        }
+                    } catch (e) {}
+                }
+                this.updateVersionBadge();
                 const loginDesc = document.getElementById('login-desc');
                 if (loginDesc) {
-                    loginDesc.innerHTML = `<span style="color: #ff9800; font-weight: bold;">⚠ 未同期の変更あり：</span> オフライン時の変更が残っています。「クラウド同期」ボタンを押して保存してください。`;
+                    loginDesc.innerHTML = `<span style="color: #ff9800; font-weight: bold;">⚠ 未同期の変更あり：</span> オフライン時の変更が残っています。「リモートデータを更新」または「リモートデータ取り込み＆上書き」を実行してください。`;
                 }
             } else {
                 try {
@@ -2135,15 +2252,26 @@ const app = {
                     const docSnap = await getDoc(docRef);
                     if (docSnap.exists()) {
                         const dbData = docSnap.data();
-                        this.bookmarkedIds = dbData.bookmarks || [];
-                        this.bookmarkedOptions = dbData.bookmarkedOptions || {};
-                        if (Array.isArray(dbData.savedWords)) {
-                            this.savedWords = dbData.savedWords;
-                            localStorage.setItem('vocab_saved_words', JSON.stringify(this.savedWords));
+                        const remoteVer = Number(dbData.syncVersion) || 0;
+                        this.remoteSyncVersion = remoteVer;
+
+                        // 初回ログイン時やローカルバージョンが0、またはリモートの方が新しい場合はリモートを取り込む
+                        if (this.localSyncVersion === 0 || remoteVer >= this.localSyncVersion) {
+                            this.bookmarkedIds = dbData.bookmarks || [];
+                            this.bookmarkedOptions = dbData.bookmarkedOptions || {};
+                            if (Array.isArray(dbData.savedWords)) {
+                                this.savedWords = dbData.savedWords;
+                                localStorage.setItem('vocab_saved_words', JSON.stringify(this.savedWords));
+                            }
+                            this.localSyncVersion = remoteVer;
+                            localStorage.setItem('vocab_bookmarks', JSON.stringify(this.bookmarkedIds)); 
+                            localStorage.setItem('vocab_bookmarked_options', JSON.stringify(this.bookmarkedOptions));
+                            localStorage.setItem('vocab_sync_version', String(remoteVer));
                         }
-                        localStorage.setItem('vocab_bookmarks', JSON.stringify(this.bookmarkedIds)); 
-                        localStorage.setItem('vocab_bookmarked_options', JSON.stringify(this.bookmarkedOptions));
+                    } else {
+                        this.remoteSyncVersion = 0;
                     }
+                    this.updateVersionBadge();
                     const loginDesc = document.getElementById('login-desc');
                     if (loginDesc) {
                         loginDesc.innerHTML = `<span style="color: var(--correct-color); font-weight: bold;">✓ 同期有効：</span> ${this.user.displayName || 'ユーザー'} としてログイン中です。`;
@@ -2156,16 +2284,7 @@ const app = {
             this.loadFromLocalStorage();
         }
 
-        this.updateBookmarkUI();
-        this.updateSavedWordsUI();
-        if (this.isWordListOpen) {
-            this.renderSavedWordsList();
-        }
-        this.renderSidebar();
-
-        if (document.getElementById('bookmark-filter').checked) {
-            this.applyFilters();
-        }
+        this.refreshAllSyncedViews();
     },
 
     loadFromLocalStorage() {
@@ -2176,10 +2295,13 @@ const app = {
             this.bookmarkedOptions = savedOpts ? JSON.parse(savedOpts) : {};
             const storedWords = localStorage.getItem('vocab_saved_words');
             this.savedWords = storedWords ? JSON.parse(storedWords) : [];
+            const storedVer = localStorage.getItem('vocab_sync_version');
+            this.localSyncVersion = storedVer ? (parseInt(storedVer, 10) || 0) : 0;
         } catch (e) {
             this.bookmarkedIds = [];
             this.bookmarkedOptions = {};
             this.savedWords = [];
+            this.localSyncVersion = 0;
         }
     },
 
@@ -2189,29 +2311,34 @@ const app = {
         localStorage.setItem('vocab_saved_words', JSON.stringify(this.savedWords));
 
         if (this.user) {
+            const hadUnsynced = localStorage.getItem('vocab_unsynced') === 'true';
             localStorage.setItem('vocab_unsynced', 'true');
 
-            if (!navigator.onLine) {
+            // オフライン中、または未同期状態が残っている間は自動上書きせず手動操作に委ねる
+            if (!navigator.onLine || hadUnsynced) {
                 const loginDesc = document.getElementById('login-desc');
                 if (loginDesc) {
-                    loginDesc.innerHTML = `<span style="color: #ff9800; font-weight: bold;">⚠ オフライン：</span> 変更はローカルに保存されました。後で同期してください。`;
+                    loginDesc.innerHTML = `<span style="color: #ff9800; font-weight: bold;">⚠ 未同期データあり：</span> 「リモートデータを更新」または「リモートデータ取り込み＆上書き」を実行してください。`;
                 }
                 return;
             }
 
             try {
-                await setDoc(doc(db, "users", this.user.uid), {
-                    bookmarks: this.bookmarkedIds,
-                    bookmarkedOptions: this.bookmarkedOptions,
-                    savedWords: this.savedWords
-                }, { merge: true });
+                // 自動同期前にもリモートの最新バージョンを確認し、別端末で進んでいたら自動上書きを止める
+                const docSnap = await getDoc(doc(db, "users", this.user.uid));
+                const remoteVer = docSnap.exists() ? (Number(docSnap.data().syncVersion) || 0) : 0;
+                this.remoteSyncVersion = remoteVer;
+                this.updateVersionBadge();
 
-                localStorage.removeItem('vocab_unsynced');
-
-                const loginDesc = document.getElementById('login-desc');
-                if (loginDesc) {
-                    loginDesc.innerHTML = `<span style="color: var(--correct-color); font-weight: bold;">✓ 同期有効：</span> ${this.user.displayName || 'ユーザー'} としてログイン中です。`;
+                if (remoteVer !== this.localSyncVersion) {
+                    const loginDesc = document.getElementById('login-desc');
+                    if (loginDesc) {
+                        loginDesc.innerHTML = `<span style="color: #ff9800; font-weight: bold;">⚠ バージョン差分あり (端末:v${this.localSyncVersion} / リモート:v${remoteVer})：</span> 自動同期を停止しました。「リモートデータ取り込み＆上書き」または「リモートデータを更新」を実行してください。`;
+                    }
+                    return;
                 }
+
+                await this.pushToCloud(this.localSyncVersion);
             } catch(e) {
                 const loginDesc = document.getElementById('login-desc');
                 if (loginDesc) {
@@ -2221,7 +2348,8 @@ const app = {
         }
     },
 
-    async syncAndCleanBookmarks() {
+    // ボタン1：「リモートデータを更新」（Push ＋ バージョン差分チェック）
+    async syncAndCleanBookmarks(forceOverwrite = false, forcedBaseVersion = null) {
         if (!this.user) {
             alert("ログインしていません。");
             return;
@@ -2235,58 +2363,146 @@ const app = {
             return;
         }
 
-        const validIds = new Set(this.allData.map(q => String(q.id)));
-        const originalCount = this.bookmarkedIds.length;
-
-        this.bookmarkedIds = this.bookmarkedIds.filter(id => validIds.has(id));
-
-        const cleanedOptions = {};
-        for (const [qId, options] of Object.entries(this.bookmarkedOptions)) {
-            if (validIds.has(qId)) {
-                cleanedOptions[qId] = options;
-            }
-        }
-        this.bookmarkedOptions = cleanedOptions;
-
-        const removedCount = originalCount - this.bookmarkedIds.length;
-
         try {
-            localStorage.setItem('vocab_bookmarks', JSON.stringify(this.bookmarkedIds));
-            localStorage.setItem('vocab_bookmarked_options', JSON.stringify(this.bookmarkedOptions));
-            localStorage.setItem('vocab_saved_words', JSON.stringify(this.savedWords));
+            let baseVersion = forcedBaseVersion;
 
-            await setDoc(doc(db, "users", this.user.uid), {
-                bookmarks: this.bookmarkedIds,
-                bookmarkedOptions: this.bookmarkedOptions,
-                savedWords: this.savedWords
-            }, { merge: true });
+            // 強制上書きでない場合、リモート上の最新バージョンを取得して差分チェックを行う
+            if (!forceOverwrite) {
+                const docSnap = await getDoc(doc(db, "users", this.user.uid));
+                const remoteVer = docSnap.exists() ? (Number(docSnap.data().syncVersion) || 0) : 0;
+                this.remoteSyncVersion = remoteVer;
+                this.updateVersionBadge();
 
-            localStorage.removeItem('vocab_unsynced');
-
-            const loginDesc = document.getElementById('login-desc');
-            if (loginDesc) {
-                loginDesc.innerHTML = `<span style="color: var(--correct-color); font-weight: bold;">✓ 同期有効：</span> ${this.user.displayName || 'ユーザー'} としてログイン中です。`;
+                if (remoteVer !== this.localSyncVersion) {
+                    // バージョン差分があるため二択モーダルを表示して中断
+                    this.openConflictModal(this.localSyncVersion, remoteVer);
+                    return;
+                }
+                baseVersion = this.localSyncVersion;
             }
 
-            let msg = `クラウドと同期し、ブックマークと保存済み単語(${this.savedWords.length}件)を反映しました！\n`;
+            const validIds = new Set(this.allData.map(q => String(q.id)));
+            const originalCount = this.bookmarkedIds.length;
+
+            this.bookmarkedIds = this.bookmarkedIds.filter(id => validIds.has(id));
+
+            const cleanedOptions = {};
+            for (const [qId, options] of Object.entries(this.bookmarkedOptions)) {
+                if (validIds.has(qId)) {
+                    cleanedOptions[qId] = options;
+                }
+            }
+            this.bookmarkedOptions = cleanedOptions;
+
+            const removedCount = originalCount - this.bookmarkedIds.length;
+
+            await this.pushToCloud(baseVersion);
+
+            let msg = `リモートデータを更新しました！（バージョン: v${this.localSyncVersion}）\n（保存済み単語: ${this.savedWords.length}件）`;
             if (removedCount > 0) {
-                msg += `（過去の無効なゴミデータ ${removedCount} 件を削除しました）`;
+                msg += `\n（過去の無効なゴミデータ ${removedCount} 件を削除しました）`;
             } else {
-                msg += "（不要なゴミデータはありませんでした）";
+                msg += `\n（不要なゴミデータはありませんでした）`;
             }
             alert(msg);
 
-            this.updateBookmarkUI();
-            this.updateSavedWordsUI();
-            if (this.isWordListOpen) {
-                this.renderSavedWordsList();
-            }
-            this.renderSidebar();
-            if (document.getElementById('bookmark-filter').checked) {
-                this.applyFilters();
-            }
+            this.refreshAllSyncedViews();
         } catch (error) {
-            alert("同期に失敗しました。通信環境を確認してください。");
+            console.error(error);
+            alert("リモートデータの更新に失敗しました。通信環境を確認してください。");
+        }
+    },
+
+    // ボタン2：「リモートデータ取り込み＆上書き」（Pull ＋ ローカル限定単語スタッシュ＆マージ後にPush）
+    async pullFromCloud(askConfirm = true) {
+        if (!this.user) {
+            alert("ログインしていません。");
+            return;
+        }
+        if (!navigator.onLine) {
+            alert("現在オフラインのため取得できません。通信環境の良いところで再度お試しください。");
+            return;
+        }
+
+        if (askConfirm) {
+            const ok = confirm(
+                "データがリモートのデータで上書きされるため、ローカルのみの変更データが失われる可能性があります。\n" +
+                "（※ローカルにのみ存在する追加英単語は自動的に保持・統合されます）\n\n" +
+                "よろしいですか？"
+            );
+            if (!ok) return;
+        }
+
+        try {
+            // 直前に他タブで追加された単語も拾えるように最新ローカル状態を読み込む
+            this.loadFromLocalStorage();
+            const localWordsSnapshot = [...this.savedWords];
+
+            const docRef = doc(db, "users", this.user.uid);
+            const docSnap = await getDoc(docRef);
+
+            if (!docSnap.exists()) {
+                alert("リモート上にまだ保存データがありません。");
+                return;
+            }
+
+            const dbData = docSnap.data();
+            const cloudBookmarks = Array.isArray(dbData.bookmarks) ? dbData.bookmarks : [];
+            const cloudBookmarkedOptions = (dbData.bookmarkedOptions && typeof dbData.bookmarkedOptions === 'object') ? dbData.bookmarkedOptions : {};
+            const cloudSavedWords = Array.isArray(dbData.savedWords) ? dbData.savedWords : [];
+            const remoteVer = Number(dbData.syncVersion) || 0;
+
+            // 1. リモートに存在しないローカル限定の追加英単語をスタッシュ（大文字小文字を区別せず重複除外）
+            const cloudWordSet = new Set(cloudSavedWords.map(w => w.trim().toLowerCase()));
+            const stashedWords = localWordsSnapshot.filter(w => !cloudWordSet.has(w.trim().toLowerCase()));
+
+            // 2. ブックマークはリモートデータで上書き、追加英単語はリモート＋スタッシュ分を結合
+            this.bookmarkedIds = cloudBookmarks;
+            this.bookmarkedOptions = cloudBookmarkedOptions;
+            this.savedWords = [...cloudSavedWords, ...stashedWords];
+
+            // 3. スタッシュしたローカル限定単語があれば「リモートデータを更新」と同じpushToCloud()でリモートへ反映
+            if (stashedWords.length > 0) {
+                await this.pushToCloud(remoteVer);
+            } else {
+                this.localSyncVersion = remoteVer;
+                this.remoteSyncVersion = remoteVer;
+
+                localStorage.setItem('vocab_bookmarks', JSON.stringify(this.bookmarkedIds));
+                localStorage.setItem('vocab_bookmarked_options', JSON.stringify(this.bookmarkedOptions));
+                localStorage.setItem('vocab_saved_words', JSON.stringify(this.savedWords));
+                localStorage.setItem('vocab_sync_version', String(remoteVer));
+                localStorage.removeItem('vocab_unsynced');
+
+                this.updateVersionBadge();
+                const loginDesc = document.getElementById('login-desc');
+                if (loginDesc) {
+                    loginDesc.innerHTML = `<span style="color: var(--correct-color); font-weight: bold;">✓ 同期有効：</span> ${this.user.displayName || 'ユーザー'} としてログイン中です。`;
+                }
+            }
+
+            this.refreshAllSyncedViews();
+
+            let msg = `リモートデータを取り込みました！（バージョン: v${this.localSyncVersion}）\n（保存済み単語: 合計 ${this.savedWords.length}件）`;
+            if (stashedWords.length > 0) {
+                msg += `\nローカルのみに存在した ${stashedWords.length} 件の追加英単語を統合し、リモートデータも更新しました。`;
+            }
+            alert(msg);
+        } catch (error) {
+            console.error(error);
+            alert("リモートデータの取り込みに失敗しました。通信環境を確認してください。");
+        }
+    },
+
+    refreshAllSyncedViews() {
+        this.updateBookmarkUI();
+        this.updateSavedWordsUI();
+        if (this.isWordListOpen) {
+            this.renderSavedWordsList();
+        }
+        this.renderSidebar();
+        if (document.getElementById('bookmark-filter').checked) {
+            this.applyFilters();
         }
     },
 
