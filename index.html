@@ -120,6 +120,71 @@
         button:hover { background-color: var(--primary-hover); }
         button:disabled { background-color: #cccccc; cursor: not-allowed; opacity: 0.5; }
 
+        /* =========================================================
+           遷移基準ルーラー（右端L字定規・上下ドラッグ調整可能）
+           ========================================================= */
+        #scroll-anchor-ruler {
+            position: fixed;
+            right: 4px;
+            top: 160px;
+            z-index: 10085;
+            display: flex;
+            align-items: flex-start;
+            cursor: ns-resize;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35));
+        }
+        #scroll-anchor-ruler.hidden {
+            display: none !important;
+        }
+        .ruler-arm {
+            height: 22px;
+            width: 112px;
+            background: rgba(74, 144, 226, 0.94);
+            border: 1px solid #90caf9;
+            border-right: none;
+            border-radius: 6px 0 0 6px;
+            color: #ffffff;
+            font-size: 10.5px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 7px;
+            position: relative;
+            box-sizing: border-box;
+        }
+        .ruler-arm::after {
+            content: '';
+            position: absolute;
+            top: -1px;
+            left: -26px;
+            width: 26px;
+            height: 2px;
+            background: #38bdf8;
+        }
+        .ruler-stem {
+            width: 12px;
+            height: 64px;
+            background: rgba(74, 144, 226, 0.94);
+            border: 1px solid #90caf9;
+            border-radius: 0 6px 6px 6px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            box-sizing: border-box;
+        }
+        .ruler-stem span {
+            width: 6px;
+            height: 1.5px;
+            background: rgba(255, 255, 255, 0.85);
+            display: block;
+        }
+
         /* エディタ画面 */
         .editor-container { display: flex; flex-direction: column; gap: 15px; }
         .editor-toolbar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: -5px; }
@@ -838,6 +903,19 @@
 </head>
 <body>
 
+<!-- 遷移基準ルーラー（右端L字定規・上下ドラッグ調整） -->
+<div id="scroll-anchor-ruler" class="hidden" title="上下にドラッグして次のブロックが止まる基準高さを調整できます">
+    <div class="ruler-arm">
+        <span>📏 遷移基準</span>
+        <span id="ruler-y-label">160px</span>
+    </div>
+    <div class="ruler-stem">
+        <span></span>
+        <span></span>
+        <span></span>
+    </div>
+</div>
+
 <!-- メニューサイドバー（左） -->
 <div class="sidebar-overlay" id="sidebar-overlay" onclick="app.toggleSidebar(false)"></div>
 <div class="sidebar left-sidebar" id="sidebar">
@@ -894,7 +972,7 @@
     </div>
 
     <!-- 新機能：単語選択・保存リスト管理 -->
-    <div class="sidebar-filters" style="border-bottom: none; margin-bottom: 0;">
+    <div class="sidebar-filters">
         <div class="radio-row">
             <span style="font-weight: bold;">単語選択可</span>
             <div class="radio-options">
@@ -910,6 +988,20 @@
                 <button class="btn-danger-outline" onclick="app.clearSavedWords()">一括削除</button>
             </div>
         </div>
+    </div>
+
+    <!-- 遷移基準ルーラー設定 -->
+    <div class="sidebar-filters" style="border-bottom: none; margin-bottom: 0;">
+        <div class="radio-row">
+            <span style="font-weight: bold;">遷移基準ルーラー</span>
+            <div class="radio-options">
+                <label><input type="radio" name="scroll-ruler-mode" value="on" onchange="app.setScrollRulerMode(true)"> ON</label>
+                <label><input type="radio" name="scroll-ruler-mode" value="off" checked onchange="app.setScrollRulerMode(false)"> OFF</label>
+            </div>
+        </div>
+        <p style="font-size: 11.5px; color: var(--text-muted); margin: 0; line-height: 1.45;">
+            ONにすると画面右端にL字型の基準定規が表示されます。上下にドラッグして合わせた高さに、ブロック遷移時の対象ブロック上端がピッタリ揃います（OFFに戻しても設定した高さは維持されます）。
+        </p>
     </div>
 </div>
 
@@ -1022,7 +1114,7 @@
                 <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
             </button>
 
-            <!-- クラウド同期保留中メッセージ（赤線箇所） -->
+            <!-- クラウド同期保留中メッセージ -->
             <div id="quiz-sync-pending-badge" class="sync-pending-badge hidden" onclick="app.switchView('editor')" title="クリックして同期設定を開く">
                 ⚠ クラウド同期保留中
             </div>
@@ -1117,7 +1209,6 @@
     </div>
 
 </div>
-
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
 import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
@@ -1179,6 +1270,10 @@ const app = {
     wcText: "",
     cachedWcSelectionText: "",
 
+    // 遷移基準ルーラー設定
+    isScrollRulerEnabled: false,
+    scrollRulerTopPx: 160,
+
     REMOTE_JSON_URL: "https://raw.githubusercontent.com/enpro697/eitangoapp/refs/heads/main/eitango1.json",
 
     init() {
@@ -1192,6 +1287,7 @@ const app = {
         this.loadFromLocalStorage();
         this.updateSyncStatusUI();
         this.initWordPicker();
+        this.initScrollAnchorRuler();
 
         const jsonInput = document.getElementById('json-input');
         jsonInput.value = this.savedJsonString;
@@ -1262,6 +1358,100 @@ const app = {
         this.setupDragAndLongPress();
         this.fetchRemoteData(false);
         this.setupGlobalClickListeners();
+    },
+
+    /* =========================================================
+       遷移基準ルーラー（右端L字定規・上下ドラッグ調整・OFF時も位置維持）
+       ========================================================= */
+    clampScrollRulerTop(y) {
+        const minTop = 20;
+        const maxTop = Math.max(minTop + 20, window.innerHeight - 90);
+        return Math.min(Math.max(minTop, Math.round(y)), maxTop);
+    },
+
+    applyScrollRulerTop(y, save = false) {
+        const clamped = this.clampScrollRulerTop(y);
+        this.scrollRulerTopPx = clamped;
+
+        const rulerEl = document.getElementById('scroll-anchor-ruler');
+        const labelEl = document.getElementById('ruler-y-label');
+        if (rulerEl) rulerEl.style.top = `${clamped}px`;
+        if (labelEl) labelEl.innerText = `${clamped}px`;
+
+        if (save) {
+            localStorage.setItem('vocab_scroll_ruler_top', String(clamped));
+        }
+    },
+
+    setScrollRulerMode(enabled, save = true) {
+        this.isScrollRulerEnabled = Boolean(enabled);
+        if (save) {
+            localStorage.setItem('vocab_scroll_ruler_enabled', String(this.isScrollRulerEnabled));
+        }
+        const rulerEl = document.getElementById('scroll-anchor-ruler');
+        if (!rulerEl) return;
+
+        if (this.isScrollRulerEnabled) {
+            rulerEl.classList.remove('hidden');
+            this.applyScrollRulerTop(this.scrollRulerTopPx, false);
+        } else {
+            rulerEl.classList.add('hidden');
+        }
+    },
+
+    initScrollAnchorRuler() {
+        const savedTop = Number(localStorage.getItem('vocab_scroll_ruler_top'));
+        if (!Number.isNaN(savedTop) && savedTop > 0) {
+            this.scrollRulerTopPx = savedTop;
+        }
+
+        const rulerEl = document.getElementById('scroll-anchor-ruler');
+        let isDragging = false;
+        let dragOffsetY = 0;
+
+        const startDrag = (clientY) => {
+            isDragging = true;
+            dragOffsetY = clientY - this.scrollRulerTopPx;
+        };
+        const moveDrag = (clientY) => {
+            if (!isDragging) return;
+            this.applyScrollRulerTop(clientY - dragOffsetY, false);
+        };
+        const endDrag = () => {
+            if (!isDragging) return;
+            isDragging = false;
+            this.applyScrollRulerTop(this.scrollRulerTopPx, true);
+        };
+
+        if (rulerEl) {
+            rulerEl.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                startDrag(e.clientY);
+            });
+            document.addEventListener('mousemove', (e) => moveDrag(e.clientY));
+            document.addEventListener('mouseup', endDrag);
+
+            rulerEl.addEventListener('touchstart', (e) => {
+                if (e.touches.length !== 1) return;
+                startDrag(e.touches[0].clientY);
+            }, { passive: true });
+            document.addEventListener('touchmove', (e) => {
+                if (!isDragging || e.touches.length !== 1) return;
+                moveDrag(e.touches[0].clientY);
+            }, { passive: true });
+            document.addEventListener('touchend', endDrag);
+        }
+
+        window.addEventListener('resize', () => {
+            if (this.isScrollRulerEnabled) {
+                this.applyScrollRulerTop(this.scrollRulerTopPx, false);
+            }
+        });
+
+        const savedEnabled = localStorage.getItem('vocab_scroll_ruler_enabled') === 'true';
+        const radio = document.querySelector(`input[name="scroll-ruler-mode"][value="${savedEnabled ? 'on' : 'off'}"]`);
+        if (radio) radio.checked = true;
+        this.setScrollRulerMode(savedEnabled, false);
     },
 
     /* =========================================================
@@ -2039,9 +2229,12 @@ const app = {
 
     scrollToElement(el) {
         if (!el) return;
-        const offset = window.innerHeight / 3;
+        const hasSavedRulerPos = localStorage.getItem('vocab_scroll_ruler_top') !== null;
+        const offset = (this.isScrollRulerEnabled || hasSavedRulerPos)
+            ? this.clampScrollRulerTop(this.scrollRulerTopPx)
+            : (window.innerHeight / 3);
         const y = el.getBoundingClientRect().top + window.scrollY - offset;
-        window.scrollTo({ top: y, behavior: 'smooth' });
+        window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
     },
 
     initTheme() {
@@ -2180,6 +2373,7 @@ const app = {
             if (!isQuizView && !isReviewView) return;
             if (this.hasTextSelection()) return;
             if (e.target.closest('#word-picker-popup')) return;
+            if (e.target.closest('#scroll-anchor-ruler')) return;
             if (e.target.closest('#quiz-sync-pending-badge')) return;
             if (e.target.closest('.opt-bookmark-btn') || e.target.closest('button') || e.target.closest('a') || e.target.closest('select') || e.target.closest('input') || e.target.closest('textarea')) return;
             if (e.target.closest('#jump-modal') || e.target.closest('#conflict-modal')) return;
@@ -2234,17 +2428,21 @@ const app = {
                     const options = Array.from(document.querySelectorAll('#options-container .option-item'));
                     const currentIndex = options.indexOf(optionItem);
 
+                    const scrollToQuestionAnchor = () => {
+                        const transEl = document.getElementById('question-translation');
+                        if (transEl && !transEl.classList.contains('hidden')) {
+                            this.scrollToElement(transEl);
+                        } else {
+                            this.scrollToElement(document.getElementById('question-text'));
+                        }
+                    };
+
                     if (optionItem.classList.contains('answered-correct')) {
-                        this.scrollToElement(document.getElementById('question-text'));
+                        scrollToQuestionAnchor();
                     } else {
                         let targetIndex = currentIndex + 1;
                         if (targetIndex >= options.length) {
-                            const transEl = document.getElementById('question-translation');
-                            if (!transEl.classList.contains('hidden')) {
-                                this.scrollToElement(transEl);
-                            } else {
-                                this.scrollToElement(document.getElementById('question-text'));
-                            }
+                            scrollToQuestionAnchor();
                         } else {
                             const targetEl = document.getElementById(`option-item-${targetIndex}`);
                             this.scrollToElement(targetEl);
@@ -2395,7 +2593,6 @@ const app = {
 
                         const hasLocalData = (this.bookmarkedIds.length > 0 || Object.keys(this.bookmarkedOptions).length > 0 || this.savedWords.length > 0);
 
-                        // 同一端末の最終更新、またはローカルが空（初回ログイン等）ならリモートデータを自動反映
                         if (!remoteDevId || remoteDevId === this.deviceId || !hasLocalData) {
                             this.bookmarkedIds = dbData.bookmarks || [];
                             this.bookmarkedOptions = dbData.bookmarkedOptions || {};
@@ -2412,7 +2609,6 @@ const app = {
                                 loginDesc.innerHTML = `<span style="color: var(--correct-color); font-weight: bold;">✓ 自動同期有効：</span> ${this.user.displayName || 'ユーザー'} としてログイン中です。`;
                             }
                         } else {
-                            // 別端末が最終更新だった場合は自動上書きせず同期を保留にする
                             this.setSyncPending(true, "別端末更新あり");
                             const loginDesc = document.getElementById('login-desc');
                             if (loginDesc) {
@@ -2464,7 +2660,6 @@ const app = {
             const hadUnsynced = localStorage.getItem('vocab_unsynced') === 'true';
             localStorage.setItem('vocab_unsynced', 'true');
 
-            // オフライン、すでに保留中、または未同期状態が残っている間は自動同期せず保留にする
             if (!navigator.onLine || this.isSyncPending || hadUnsynced) {
                 const reason = !navigator.onLine ? "オフライン" : "別端末更新あり";
                 this.setSyncPending(true, reason);
@@ -2477,7 +2672,6 @@ const app = {
             }
 
             try {
-                // 自動同期の直前にもリモートの最終更新端末IDを確認する
                 const docSnap = await getDoc(doc(db, "users", this.user.uid));
                 if (docSnap.exists()) {
                     const dbData = docSnap.data();
@@ -2486,7 +2680,6 @@ const app = {
                     this.remoteLastDeviceId = remoteDevId;
                     this.remoteLastDeviceLabel = remoteDevLabel;
 
-                    // 最終更新が別端末だった場合は自動同期せず保留に切り替える
                     if (remoteDevId && remoteDevId !== this.deviceId) {
                         this.setSyncPending(true, "別端末更新あり");
                         this.updateSyncStatusUI();
@@ -2498,7 +2691,6 @@ const app = {
                     }
                 }
 
-                // 同一端末が最終更新（または初回）なのでそのまま自動Push
                 await this.pushToCloud();
             } catch(e) {
                 this.setSyncPending(true, "通信エラー");
@@ -2511,7 +2703,6 @@ const app = {
         }
     },
 
-    // ボタン1：「リモートデータを更新」（Push ＋ 最終更新端末IDチェック）
     async syncAndCleanBookmarks(forceOverwrite = false) {
         if (!this.user) {
             alert("ログインしていません。");
@@ -2527,7 +2718,6 @@ const app = {
         }
 
         try {
-            // 強制上書きでない場合、リモートの最終更新端末IDを確認
             if (!forceOverwrite) {
                 const docSnap = await getDoc(doc(db, "users", this.user.uid));
                 if (docSnap.exists()) {
@@ -2577,7 +2767,6 @@ const app = {
         }
     },
 
-    // ボタン2：「リモートデータ取り込み＆上書き」（Pull ＋ ローカル限定単語スタッシュ＆マージ後にPush）
     async pullFromCloud(askConfirm = true) {
         if (!this.user) {
             alert("ログインしていません。");
@@ -2614,16 +2803,13 @@ const app = {
             const cloudBookmarkedOptions = (dbData.bookmarkedOptions && typeof dbData.bookmarkedOptions === 'object') ? dbData.bookmarkedOptions : {};
             const cloudSavedWords = Array.isArray(dbData.savedWords) ? dbData.savedWords : [];
 
-            // 1. リモートに存在しないローカル限定の追加英単語をスタッシュ
             const cloudWordSet = new Set(cloudSavedWords.map(w => w.trim().toLowerCase()));
             const stashedWords = localWordsSnapshot.filter(w => !cloudWordSet.has(w.trim().toLowerCase()));
 
-            // 2. ブックマークはリモートデータで上書き、追加英単語はリモート＋スタッシュ分を結合
             this.bookmarkedIds = cloudBookmarks;
             this.bookmarkedOptions = cloudBookmarkedOptions;
             this.savedWords = [...cloudSavedWords, ...stashedWords];
 
-            // 3. この端末を最新状態としてリモートへ書き込み（以降はこの端末で自動同期ONになる）
             await this.pushToCloud();
 
             this.refreshAllSyncedViews();
