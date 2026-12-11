@@ -1005,14 +1005,7 @@
                 <label><input type="radio" name="word-select-mode" value="off" checked onchange="app.setWordSelectMode(false)"> OFF</label>
             </div>
         </div>
-        <!-- ポップアップ透明度スライダー（10%〜100%） -->
-        <div class="opacity-control-box">
-            <div class="opacity-control-header">
-                <label for="word-picker-opacity-range" style="font-weight: bold; cursor: pointer;">ポップアップ透明度</label>
-                <span id="word-picker-opacity-value" class="opacity-control-value">96%</span>
-            </div>
-            <input type="range" id="word-picker-opacity-range" min="10" max="100" step="5" value="96" oninput="app.applyWordPickerOpacity(this.value, true)">
-        </div>
+       
         <div class="sidebar-action-row">
             <button id="copy-saved-words-btn" class="btn-secondary" onclick="app.copySavedWords()" style="width: 100%; padding: 8px 10px; font-size: 13px;">
                 保存済単語一括コピー (0)
@@ -1020,6 +1013,14 @@
             <div class="sidebar-delete-wrap">
                 <button class="btn-danger-outline" onclick="app.clearSavedWords()">一括削除</button>
             </div>
+        </div>
+         <!-- ポップアップ透明度スライダー（10%〜100%） -->
+        <div class="opacity-control-box">
+            <div class="opacity-control-header">
+                <label for="word-picker-opacity-range" style="font-weight: bold; cursor: pointer;">ポップアップ透明度</label>
+                <span id="word-picker-opacity-value" class="opacity-control-value">96%</span>
+            </div>
+            <input type="range" id="word-picker-opacity-range" min="10" max="100" step="5" value="96" oninput="app.applyWordPickerOpacity(this.value, true)">
         </div>
     </div>
 
