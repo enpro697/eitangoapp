@@ -544,7 +544,6 @@
             min-width: 280px;
             max-width: 92vw;
             max-height: 85vh;
-            opacity: 0.99;
         }
         .word-picker-top-row {
             display: flex;
@@ -879,6 +878,32 @@
             gap: 10px;
             align-items: center;
         }
+        .opacity-control-box {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            padding: 8px 10px;
+            background-color: var(--input-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+        }
+        .opacity-control-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12px;
+        }
+        .opacity-control-value {
+            font-family: monospace;
+            font-weight: bold;
+            color: var(--primary-color);
+        }
+        #word-picker-opacity-range {
+            width: 100%;
+            accent-color: var(--primary-color);
+            cursor: pointer;
+            margin: 0;
+        }
         .sidebar-action-row {
             display: flex;
             flex-direction: column;
@@ -979,6 +1004,14 @@
                 <label><input type="radio" name="word-select-mode" value="on" onchange="app.setWordSelectMode(true)"> ON</label>
                 <label><input type="radio" name="word-select-mode" value="off" checked onchange="app.setWordSelectMode(false)"> OFF</label>
             </div>
+        </div>
+        <!-- ポップアップ透明度スライダー（10%〜100%） -->
+        <div class="opacity-control-box">
+            <div class="opacity-control-header">
+                <label for="word-picker-opacity-range" style="font-weight: bold; cursor: pointer;">ポップアップ透明度</label>
+                <span id="word-picker-opacity-value" class="opacity-control-value">96%</span>
+            </div>
+            <input type="range" id="word-picker-opacity-range" min="10" max="100" step="5" value="96" oninput="app.applyWordPickerOpacity(this.value, true)">
         </div>
         <div class="sidebar-action-row">
             <button id="copy-saved-words-btn" class="btn-secondary" onclick="app.copySavedWords()" style="width: 100%; padding: 8px 10px; font-size: 13px;">
@@ -1264,6 +1297,7 @@ const app = {
     cachedSelection: "",
     cachedSelectionTime: 0,
     toastTimer: null,
+    wordPickerOpacityPercent: 96,
 
     // *追加
     isWildcardMode: false,
@@ -1560,8 +1594,29 @@ const app = {
     /* =========================================================
        単語選択・フローティングポップアップ＆一覧編集＆標準選択*追加関連
        ========================================================= */
+    applyWordPickerOpacity(percent, save = true) {
+        const clamped = Math.min(100, Math.max(10, Math.round(Number(percent) || 96)));
+        this.wordPickerOpacityPercent = clamped;
+
+        const popup = document.getElementById('word-picker-popup');
+        const rangeEl = document.getElementById('word-picker-opacity-range');
+        const valueEl = document.getElementById('word-picker-opacity-value');
+
+        if (popup) popup.style.opacity = String(clamped / 100);
+        if (rangeEl) rangeEl.value = String(clamped);
+        if (valueEl) valueEl.innerText = `${clamped}%`;
+
+        if (save) {
+            localStorage.setItem('vocab_word_picker_opacity', String(clamped));
+        }
+    },
+
     initWordPicker() {
         this.updateSavedWordsUI();
+
+        const savedOpacityRaw = localStorage.getItem('vocab_word_picker_opacity');
+        const initialOpacity = savedOpacityRaw !== null ? Number(savedOpacityRaw) : 96;
+        this.applyWordPickerOpacity(initialOpacity, false);
 
         const pickerInput = document.getElementById('word-picker-input');
         if (pickerInput) {
@@ -1810,6 +1865,7 @@ const app = {
             popup.classList.remove('hidden');
             this.restoreWordPickerPosition();
             this.autoResizeWordPickerInput();
+            this.applyWordPickerOpacity(this.wordPickerOpacityPercent, false);
         } else {
             if (this.isWildcardMode) this.exitWildcardMode();
             this.toggleSavedWordsList(false);
