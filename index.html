@@ -1595,15 +1595,24 @@ const app = {
     /* =========================================================
        単語選択・フローティングポップアップ＆一覧編集＆標準選択*追加関連
        ========================================================= */
+    syncWordPickerEffectiveOpacity() {
+        const popup = document.getElementById('word-picker-popup');
+        if (!popup) return;
+        if (this.isWildcardMode || this.isWordListOpen) {
+            popup.style.opacity = '1';
+        } else {
+            popup.style.opacity = String(this.wordPickerOpacityPercent / 100);
+        }
+    },
+
     applyWordPickerOpacity(percent, save = true) {
         const clamped = Math.min(100, Math.max(10, Math.round(Number(percent) || 96)));
         this.wordPickerOpacityPercent = clamped;
 
-        const popup = document.getElementById('word-picker-popup');
         const rangeEl = document.getElementById('word-picker-opacity-range');
         const valueEl = document.getElementById('word-picker-opacity-value');
 
-        if (popup) popup.style.opacity = String(clamped / 100);
+        this.syncWordPickerEffectiveOpacity();
         if (rangeEl) rangeEl.value = String(clamped);
         if (valueEl) valueEl.innerText = `${clamped}%`;
 
@@ -1697,6 +1706,7 @@ const app = {
         this.wcText = text;
         this.cachedWcSelectionText = "";
         this.isWildcardMode = true;
+        this.syncWordPickerEffectiveOpacity();
 
         const wcBtn = document.getElementById('word-picker-wc-btn');
         const cancelBtn = document.getElementById('word-picker-wc-cancel-btn');
@@ -1793,6 +1803,7 @@ const app = {
     exitWildcardMode() {
         this.isWildcardMode = false;
         this.cachedWcSelectionText = "";
+        this.syncWordPickerEffectiveOpacity();
 
         const wcBtn = document.getElementById('word-picker-wc-btn');
         const cancelBtn = document.getElementById('word-picker-wc-cancel-btn');
@@ -1866,7 +1877,7 @@ const app = {
             popup.classList.remove('hidden');
             this.restoreWordPickerPosition();
             this.autoResizeWordPickerInput();
-            this.applyWordPickerOpacity(this.wordPickerOpacityPercent, false);
+            this.syncWordPickerEffectiveOpacity();
         } else {
             if (this.isWildcardMode) this.exitWildcardMode();
             this.toggleSavedWordsList(false);
@@ -2023,6 +2034,7 @@ const app = {
     toggleSavedWordsList(forceState = null) {
         const nextState = (typeof forceState === 'boolean') ? forceState : !this.isWordListOpen;
         this.isWordListOpen = nextState;
+        this.syncWordPickerEffectiveOpacity();
 
         const popup = document.getElementById('word-picker-popup');
         const panel = document.getElementById('word-picker-list-panel');
@@ -2271,6 +2283,21 @@ const app = {
     showToast(message) {
         const toast = document.getElementById('word-picker-toast');
         if (!toast) return;
+        const popup = document.getElementById('word-picker-popup');
+        if (popup && !popup.classList.contains('hidden')) {
+            const rect = popup.getBoundingClientRect();
+            const isPopupInLowerHalf = rect.bottom > window.innerHeight * 0.55;
+            if (isPopupInLowerHalf) {
+                toast.style.bottom = 'auto';
+                toast.style.top = '24px';
+            } else {
+                toast.style.top = 'auto';
+                toast.style.bottom = '72px';
+            }
+        } else {
+            toast.style.top = 'auto';
+            toast.style.bottom = '72px';
+        }
         toast.innerText = message;
         toast.classList.add('show');
         if (this.toastTimer) clearTimeout(this.toastTimer);
