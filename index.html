@@ -295,8 +295,9 @@
         /* 選択肢とアコーディオン */
         .options-list { display: flex; flex-direction: column; gap: 12px; }
         .option-item { border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; background: var(--card-bg); transition: var(--transition); scroll-margin-top: 20px; }
-        .option-button { width: 100%; box-sizing: border-box; text-align: left; background: none; border: none; padding: 15px 20px; font-size: 16px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; color: var(--text-main); font-weight: 500; box-shadow: none; }
-        .option-button:hover { background-color: var(--hover-bg); }
+        .option-button { width: 100%; box-sizing: border-box; text-align: left; background: none; border: none; padding: 15px 20px; font-size: 16px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; color: var(--text-main); font-weight: 500; box-shadow: none; -webkit-tap-highlight-color: transparent; }
+        .option-item:not(.open) .option-button:hover { background-color: var(--hover-bg); }
+        .option-item:not(.open) .option-button:active { background-color: var(--primary-light); }
 
         .option-item.answered-correct { border-color: var(--correct-color); }
         .option-item.answered-correct .option-button { background-color: var(--correct-bg); color: var(--correct-color); font-weight: bold; }
@@ -2321,20 +2322,18 @@ const app = {
         window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
     },
 
-    // クイズの選択肢ブロック（見出し・解説共通）から次ブロックまたは設問英語ブロックへ遷移
+    // クイズの選択肢ブロック（見出し・解説共通）から次ブロックへ遷移
+    // 正解の選択肢のみ設問英語ブロックへ遷移し、間違い選択肢は一番下から一番上の選択肢へ循環する
     scrollFromQuizOption(currentIndex, isCorrect) {
         if (isCorrect) {
             this.scrollToElement(document.getElementById('question-text'));
             return;
         }
         const options = Array.from(document.querySelectorAll('#options-container .option-item'));
-        const targetIndex = currentIndex + 1;
-        if (targetIndex >= options.length) {
-            this.scrollToElement(document.getElementById('question-text'));
-        } else {
-            const targetEl = document.getElementById(`option-item-${targetIndex}`);
-            this.scrollToElement(targetEl);
-        }
+        if (options.length === 0) return;
+        const targetIndex = (currentIndex + 1) % options.length;
+        const targetEl = document.getElementById(`option-item-${targetIndex}`);
+        this.scrollToElement(targetEl);
     },
 
     initTheme() {
@@ -2528,9 +2527,6 @@ const app = {
                     scrollToNextOptionAfterCorrect();
                     return;
                 }
-
-
-            
                 const accordionBody = e.target.closest('.accordion-body');
                 if (accordionBody) {
                     const optionItem = accordionBody.closest('.option-item');
@@ -3289,7 +3285,7 @@ const app = {
 
         const item = document.getElementById(`option-item-${index}`);
         if (item.classList.contains('open')) {
-            // すでに開いている場合は閉じず、次の選択肢ブロックまたは設問英語ブロックへ遷移
+            // すでに開いている場合は閉じず、次の選択肢ブロック（正解の場合のみ設問英語ブロック）へ遷移
             this.scrollFromQuizOption(index, isCorrect);
             return;
         }
