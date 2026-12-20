@@ -2505,12 +2505,8 @@ const app = {
                 }
             }
 
-            if (isQuizView) {
-                if (e.target.closest('#question-text')) {
-                    this.toggleAllAccordions();
-                    return;
-                }
-                if (e.target.closest('#question-translation')) {
+                        if (isQuizView) {
+                if (e.target.closest('#question-text, #question-translation')) {
                     const options = Array.from(document.querySelectorAll('#options-container .option-item'));
                     const correctIndex = options.findIndex(opt => opt.classList.contains('answered-correct'));
                     if (correctIndex !== -1) {
@@ -2521,6 +2517,7 @@ const app = {
                     }
                     return;
                 }
+
                 const accordionBody = e.target.closest('.accordion-body');
                 if (accordionBody) {
                     const optionItem = accordionBody.closest('.option-item');
