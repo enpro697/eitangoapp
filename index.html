@@ -2507,21 +2507,30 @@ const app = {
             }
 
             if (isQuizView) {
-                if (e.target.closest('#question-text')) {
-                    this.toggleAllAccordions();
-                    return;
-                }
-                if (e.target.closest('#question-translation')) {
+                const scrollToNextOptionAfterCorrect = () => {
                     const options = Array.from(document.querySelectorAll('#options-container .option-item'));
+                    if (options.length === 0) return;
                     const correctIndex = options.findIndex(opt => opt.classList.contains('answered-correct'));
-                    if (correctIndex !== -1) {
-                        let targetIndex = correctIndex + 1;
-                        if (targetIndex >= options.length) targetIndex = 0;
-                        const targetEl = document.getElementById(`option-item-${targetIndex}`);
-                        this.scrollToElement(targetEl);
+                    const targetIndex = (correctIndex !== -1) ? (correctIndex + 1) % options.length : 0;
+                    const targetEl = document.getElementById(`option-item-${targetIndex}`);
+                    this.scrollToElement(targetEl);
+                };
+
+                if (e.target.closest('#question-text')) {
+                    if (this.isAllAccordionsOpen) {
+                        scrollToNextOptionAfterCorrect();
+                    } else {
+                        this.toggleAllAccordions();
                     }
                     return;
                 }
+                if (e.target.closest('#question-translation')) {
+                    scrollToNextOptionAfterCorrect();
+                    return;
+                }
+
+
+            
                 const accordionBody = e.target.closest('.accordion-body');
                 if (accordionBody) {
                     const optionItem = accordionBody.closest('.option-item');
