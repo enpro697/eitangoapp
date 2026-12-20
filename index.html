@@ -295,8 +295,9 @@
         /* 選択肢とアコーディオン */
         .options-list { display: flex; flex-direction: column; gap: 12px; }
         .option-item { border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; background: var(--card-bg); transition: var(--transition); scroll-margin-top: 20px; }
-        .option-button { width: 100%; box-sizing: border-box; text-align: left; background: none; border: none; padding: 15px 20px; font-size: 16px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; color: var(--text-main); font-weight: 500; box-shadow: none; }
-        .option-button:hover { background-color: var(--hover-bg); }
+        .option-button { width: 100%; box-sizing: border-box; text-align: left; background: none; border: none; padding: 15px 20px; font-size: 16px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; color: var(--text-main); font-weight: 500; box-shadow: none; -webkit-tap-highlight-color: transparent; }
+.option-item:not(.open) .option-button:hover { background-color: var(--hover-bg); }
+.option-item:not(.open) .option-button:active { background-color: var(--primary-light); }
 
         .option-item.answered-correct { border-color: var(--correct-color); }
         .option-item.answered-correct .option-button { background-color: var(--correct-bg); color: var(--correct-color); font-weight: bold; }
